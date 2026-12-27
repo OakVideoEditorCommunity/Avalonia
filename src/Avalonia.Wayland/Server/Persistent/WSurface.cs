@@ -17,7 +17,7 @@ using NWayland.Protocols.XdgShell;
 
 namespace Avalonia.Wayland.Server.Persistent;
 
-class WSurface : IPersistentWaylandObject, IWSurface, IWaylandFramebufferSurface
+partial class WSurface : IPersistentWaylandObject, IWSurface, IWaylandFramebufferSurface
 {
     protected WaylandWorker Worker { get; }
     protected WaylandConnection? Connection { get; private set; }
@@ -192,6 +192,8 @@ class WSurface : IPersistentWaylandObject, IWSurface, IWaylandFramebufferSurface
             Viewport = globals.Viewporter!.GetViewport(WlSurface);
         }
 
+        RestoreSubsurfaces();
+
         // Re-apply the cached input region on (re)connect. It's double-buffered
         // state, promoted by the next commit — which happens before the surface
         // can receive any input.
@@ -302,6 +304,7 @@ class WSurface : IPersistentWaylandObject, IWSurface, IWaylandFramebufferSurface
         else
             WlSurface!.SetBufferScale(Math.Max(1, (int)Math.Ceiling(sceneInfo.Scaling)));
 
+        PrepareSubsurfaces();
         _frameCallback = WlSurface!.Frame(new FrameListener(this));
     }
 
@@ -363,6 +366,7 @@ class WSurface : IPersistentWaylandObject, IWSurface, IWaylandFramebufferSurface
 
     public virtual void OnDisconnected()
     {
+        ReleaseSubsurfaces();
         Outputs.Clear();
         LastPreferredBufferScale = null;
         PreferredFractionalScale = null;

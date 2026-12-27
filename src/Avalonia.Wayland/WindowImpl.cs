@@ -20,7 +20,7 @@ namespace Avalonia.Wayland;
 internal partial class WindowImpl : WindowBaseImpl, IWindowImpl, IWaylandOptionsToplevelImplFeature
 {
     private WaylandSurfaceCreateResult<WXdgTopLevelProxy>? _handle;
-    private WXdgTopLevelProxy? _surfaceProxy;
+    private volatile WXdgTopLevelProxy? _surfaceProxy;
     private WaylandTextInputMethod? _textInputMethod;
     private bool _isActivated;
     private Size _maxAutoSizeHint;

@@ -26,6 +26,7 @@ class WaylandGlobals
     public event Action<uint>? GlobalRemoved;
     public WlShm WlShm { get; }
     public List<WlShm.FormatEnum> ShmFormats { get; } = new();
+    public WlSubcompositor? Subcompositor { get; }
     public WlCompositor WlCompositor { get; }
     public XdgWmBase XdgWmBase { get; }
     public WlDataDeviceManager? DataDeviceManager { get; }
@@ -146,6 +147,7 @@ class WaylandGlobals
         DataDeviceManager = Bind<WlDataDeviceManager>(3, 3, null);
         LinuxDmabuf = Bind<ZwpLinuxDmabufV1>(4, 4, null);
         FractionalScaleManager = Bind<WpFractionalScaleManagerV1>(1, 1, null);
+        Subcompositor = Bind<WlSubcompositor>(1, 1, null);
         Viewporter = Bind<WpViewporter>(1, 1, null);
         TextInputManagerV3 = Bind<ZwpTextInputManagerV3>(1, 1, null);
         XdgExporter = Bind<ZxdgExporterV2>(1, 1, null);
@@ -196,6 +198,7 @@ class WaylandGlobals
     public void Dispose()
     {
         InputDispatcher.Dispose();
+        CursorManager.Dispose();
         Worker.PlatformGraphics.Reset();
     }
 }

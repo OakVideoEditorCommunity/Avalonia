@@ -85,7 +85,8 @@ partial class WaylandCursorManager : IDisposable
         }
 
         var surface = _compositor.CreateSurface(null);
-        var wlBuffer =  WlBuffer.Import(this._display, null, buffer, true, null);
+        // libwayland-cursor owns these proxies until wl_cursor_theme_destroy.
+        var wlBuffer = WlBuffer.Import(_display, null, buffer, false, null);
         surface.Attach(wlBuffer, 0, 0);
         surface.Commit();
 

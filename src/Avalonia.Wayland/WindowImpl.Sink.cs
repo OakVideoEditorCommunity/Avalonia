@@ -23,6 +23,7 @@ partial class WindowImpl
             _surfaceProxy = _handle.Proxy;
             Parent._handle = _handle;
             Parent._surfaceProxy = _surfaceProxy;
+            Parent.ReplaySubsurfaces();
 
             var initialBatch = _handle.BasicInitCompleted.GetAwaiter().GetResult();
             _initialBatch = initialBatch;

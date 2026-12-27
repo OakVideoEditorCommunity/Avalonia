@@ -16,6 +16,8 @@ internal interface IWSurface
 {
     /// <summary>Tears down all wayland-side resources and unregisters this surface.</summary>
     void Disconnect();
+    void RequestSubsurfaceFrame(object key);
+    void UpdateSubsurface(object key, SubsurfaceState? state);
 
     /// <summary>
     /// Sets the cursor and refreshes the pointer cursor if this surface is focused.
