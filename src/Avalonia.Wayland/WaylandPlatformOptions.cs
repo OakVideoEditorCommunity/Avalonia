@@ -13,6 +13,21 @@ namespace Avalonia;
 /// </summary>
 public class WaylandPlatformOptions
 {
+    internal Action? StopWorker;
+
+    /// <summary>
+    /// Stop and join the owned Wayland thread after the desktop lifetime returns.
+    /// Call once on the UI thread before native graphics libraries start unloading.
+    /// </summary>
+    public bool ShutdownWorker()
+    {
+        var stop = System.Threading.Interlocked.Exchange(ref StopWorker, null);
+        if (stop == null)
+            return false;
+        stop();
+        return true;
+    }
+
     /// <summary>
     /// The default AppId for Wayland windows (xdg_toplevel.set_app_id).
     /// If null, defaults to the entry assembly name.

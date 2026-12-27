@@ -139,7 +139,7 @@ class WaylandGlobals
         Outputs = new WaylandOutputsTracker(outputsSink);
         Registry = connection.Display.GetRegistry(new RegistryListener(this), connection.Queue);
         // Use a roundtrip to ensure we get all existing globals before our own event loop runs
-        connection.Queue.Roundtrip();
+        worker.SyncGlobals(connection);
         WlShm = BindRequired<WlShm>(1, 1, new ShmListener(this));
         WlCompositor = BindRequired<WlCompositor>(4, 6, null);
         XdgWmBase = BindRequired<XdgWmBase>(3, 4, new XdgWmBaseListener());
@@ -172,7 +172,7 @@ class WaylandGlobals
         InputDispatcher.OnInitialGlobalsBound();
 
         // Collect events from bound globals
-        connection.Queue.Roundtrip();
+        worker.SyncGlobals(connection);
 
         // GPU swapchain selection. Default is WSI (wl_egl_window +
         // eglSwapBuffers) — required for NVIDIA and most resilient to driver

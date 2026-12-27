@@ -63,6 +63,7 @@ class WaylandPlatform
         if (initTcs.Task.GetAwaiter().GetResult() is { } initError)
             return initError;
 
+        options.StopWorker = worker.Stop;
         IDispatcherImpl dispatcherImpl = options.UseGLibMainLoop
             ? new WaylandGlibDispatcher(options.ExternalGLibMainLoopExceptionLogger)
             : new ManagedDispatcherImpl(null);

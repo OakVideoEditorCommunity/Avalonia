@@ -30,6 +30,49 @@ partial class WaylandWorker
     public WaylandGlobals? Globals => _globals;
     public WaylandPlatformGraphics PlatformGraphics { get; } = new();
     private Thread? _thread;
+    private readonly ManualResetEventSlim _stopping = new();
+
+    private bool _reconnecting;
+
+    private sealed class SyncListener : WlCallback.Listener
+    {
+        public bool Received;
+        protected override void Done(WlCallback eventSender, uint callbackData) => Received = true;
+    }
+
+    internal void SyncGlobals(WaylandConnection connection)
+    {
+        if (!_reconnecting)
+        {
+            connection.Queue.Roundtrip();
+            return;
+        }
+        // A replacement compositor may accept the socket without servicing it.
+        // Poll the shutdown fd too. Do not run pending jobs against partial globals.
+        var listener = new SyncListener();
+        using var callback = connection.Display.Sync(listener, connection.Queue);
+        while (!listener.Received)
+        {
+            if (_stopping.IsSet)
+                throw new OperationCanceledException();
+            var result = connection.DispatchQueueOrWakeup(connection.Queue, _wakeupFd.PollFd);
+            if (result == WaylandConnection.DispatchResult.Wakeup)
+                _wakeupFd.Clear();
+            if (result == WaylandConnection.DispatchResult.ConnectionReset)
+                throw new AvaloniaWaylandNetworkException("Connection lost during reconnect");
+        }
+    }
+
+    internal void Stop()
+    {
+        if (_thread == Thread.CurrentThread)
+            throw new InvalidOperationException("Cannot join Wayland from its worker");
+        _stopping.Set();
+        _wakeupFd.Set();
+        _thread?.Join();
+        _wakeupFd.Dispose();
+        _stopping.Dispose();
+    }
     public IRawEventGrouperDispatchQueue InputDispatchQueue { get; }
 
     public Compositor Compositor { get; }
@@ -123,6 +166,18 @@ partial class WaylandWorker
             {
                 RunConnection(connection, options, initTcs);
             }
+            catch (AvaloniaWaylandNetworkException) when (_reconnecting)
+            {
+                // The replacement server went away before publishing globals.
+                // Do not disconnect the same persistent objects a second time.
+                if (!_stopping.IsSet)
+                    _stopping.Wait(100);
+            }
+            catch (OperationCanceledException) when (_reconnecting && _stopping.IsSet)
+            {
+                connection.Dispose();
+                return;
+            }
             catch (Exception e) when (initTcs?.Task.IsCompleted == false)
             {
                 // Globals init failed on the initial connection: report to the waiting caller
@@ -133,12 +188,20 @@ partial class WaylandWorker
                 return;
             }
             initTcs = null;
-            foreach (var obj in _persistentObjects.ToList())
-                obj.OnDisconnected();
-            Compositor.Server.ResetAllGpuResources();
-            _globals?.Dispose();
-            _globals = null;
+            if (!_reconnecting)
+            {
+                foreach (var obj in _persistentObjects.ToList())
+                    obj.OnDisconnected();
+                Compositor.Server.ResetAllGpuResources();
+                _globals?.Dispose();
+                _globals = null;
+            }
             
+            if (_stopping.IsSet)
+            {
+                connection.Dispose();
+                return;
+            }
             Logger.TryGet(LogEventLevel.Error, "Wayland")?.Log(null, "Wayland connection lost");
             if (reconnectsDisabled)
                 throw new AvaloniaWaylandException("Connection lost");
@@ -146,11 +209,22 @@ partial class WaylandWorker
 
             while (true)
             {
+                if (_stopping.IsSet)
+                    return;
                 var probe = Probe(options);
+                if (_stopping.IsSet)
+                {
+                    probe?.Dispose();
+                    return;
+                }
                 if (probe == null)
-                    Thread.Sleep(1000);
+                {
+                    if (_stopping.Wait(1000))
+                        return;
+                }
                 else
                 {
+                    _reconnecting = true;
                     connection = probe;
                     break;
                 }
@@ -180,6 +254,9 @@ partial class WaylandWorker
         _thread = Thread.CurrentThread;
         _connection = connection;
         _globals = new WaylandGlobals(_connection, this, options, _outputsSink);
+        if (_reconnecting)
+            _wakeupFd.Set();
+        _reconnecting = false;
         // Globals are fully constructed (required globals bound, sanity checks passed),
         // the display is deemed usable
         initTcs?.TrySetResult(null);
@@ -190,13 +267,15 @@ partial class WaylandWorker
         WakeupRenderLoop();
         Compositor.Server.InvalidateAllCompositionTargets();
         
-        while (true)
+        while (!_stopping.IsSet)
         {
             var res = connection.DispatchQueueOrWakeup(connection.Queue, _wakeupFd.PollFd);
             if (res == WaylandConnection.DispatchResult.ConnectionReset)
                 return;
             if (res == WaylandConnection.DispatchResult.Wakeup) 
                 _wakeupFd.Clear();
+            if (_stopping.IsSet)
+                return;
             RunQueue();
             TickRenderLoopIfNeeded();
         }
